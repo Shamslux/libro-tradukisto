@@ -14,3 +14,17 @@ export {
 export type {
   TranslationUnit,
 } from './parser/translationUnits.js';
+
+export {
+  DEFAULT_TRANSPORT_LIMITS,
+  planTranslationBatches,
+  validateTranslationResponse,
+  translateUnits,
+} from './translation/translationTransport.js';
+
+export type {
+  TranslationTransportSource,
+  TranslationUnitResult,
+  TranslationTransportLimits,
+  TranslationTransport,
+} from './translation/translationTransport.js';

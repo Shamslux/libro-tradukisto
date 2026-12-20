@@ -6,7 +6,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs"
+    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs tests/translationTransport.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
