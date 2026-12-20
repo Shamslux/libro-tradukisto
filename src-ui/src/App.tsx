@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { EpubProcessor } from 'src-core';
+import { EpubProcessor, renderSegmentPreview } from 'src-core';
 import type { TranslationSegment, TranslatedBlockInput } from 'src-core';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
@@ -81,8 +81,18 @@ const isValidCache = (value: CachePayload | null): value is CachePayload =>
         Array.isArray(block.segments) && block.translations &&
         typeof block.translations === 'object')));
 
-const isTranslated = (block: TranslationBlock): boolean =>
-  block.segments.every(segment => Boolean(block.translations[segment.id]?.trim()));
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim().length > 0;
+
+const readModelIdentifier = (value: unknown): string | undefined => {
+  if (isNonEmptyString(value)) return value;
+  if (!isRecord(value)) return undefined;
+
+  return [value.id, value.key, value.name].find(isNonEmptyString);
+};
 
 // Derive persisted chapter progress from translated segment IDs, not from the progress bar.
 const chapterTranslationCounts = (chapter: Chapter) => {
@@ -118,25 +128,8 @@ const chapterStatusColor: Record<Chapter['status'], string> = {
   error: '#ef4444',
 };
 
-// Keep inline text nodes together in previews while separating semantic passages.
-// This is display-only: XHTML reconstruction still uses individual segment IDs.
-const passageKey = (segment: TranslationSegment): string => {
-  const boundaries = [...segment.path.matchAll(/\/(?:p|h[1-6]|li|blockquote|dt|dd|figcaption|caption|th|td|title)\[\d+\]/g)];
-  const last = boundaries[boundaries.length - 1];
-  return last ? segment.path.slice(0, last.index! + last[0].length) : segment.path;
-};
-
-const blockPreview = (block: TranslationBlock): string => {
-  let preview = '';
-  let previousPassage = '';
-  for (const segment of block.segments) {
-    const passage = passageKey(segment);
-    if (preview && passage !== previousPassage) preview += '\n\n';
-    preview += block.translations[segment.id] || '';
-    previousPassage = passage;
-  }
-  return preview;
-};
+const blockPreview = (block: TranslationBlock): string =>
+  renderSegmentPreview(block.segments, block.translations);
 
 const buildChapters = (extracted: ExtractedChapter[]): Chapter[] =>
   extracted.map((rawCh, index) => ({
@@ -154,6 +147,73 @@ const buildChapters = (extracted: ExtractedChapter[]): Chapter[] =>
       errors: {},
     })),
   }));
+
+/**
+ * Refresh structural metadata from the original EPUB without changing
+ * cached segment IDs, block IDs, translations, or human edits.
+ */
+const hydrateCachedChapters = (
+  cached: Chapter[],
+  extracted: ExtractedChapter[],
+): Chapter[] => {
+  const fresh = buildChapters(extracted);
+  const freshById = new Map(fresh.map(ch => [ch.id, ch]));
+
+  if (freshById.size !== fresh.length ||
+      cached.length !== fresh.length) {
+    throw new Error('Cached chapter structure differs from the EPUB.');
+  }
+
+  const seenChapters = new Set<string>();
+
+  return cached.map(chapter => {
+    const source = freshById.get(chapter.id);
+
+    if (!source || seenChapters.has(chapter.id)) {
+      throw new Error(`Invalid cached chapter: ${chapter.id}`);
+    }
+
+    seenChapters.add(chapter.id);
+
+    const sourceSegments = source.blocks.flatMap(block => block.segments);
+    const cachedSegments = chapter.blocks.flatMap(block => block.segments);
+
+    if (cachedSegments.length !== sourceSegments.length ||
+        cachedSegments.some((segment, index) =>
+          segment.id !== sourceSegments[index].id ||
+          segment.original !== sourceSegments[index].original)) {
+      throw new Error(`Cached text differs from EPUB: ${chapter.id}`);
+    }
+
+    const byId = new Map(sourceSegments.map(segment =>
+      [segment.id, segment]
+    ));
+
+    const blocks = chapter.blocks.map(block => {
+      const segments = block.segments.map(segment =>
+        byId.get(segment.id)!
+      );
+
+      const refreshed = {
+        ...block,
+        segments,
+        original: renderSegmentPreview(segments),
+      };
+
+      return {
+        ...refreshed,
+        translated: blockPreview(refreshed),
+      };
+    });
+
+    const refreshed = { ...chapter, blocks };
+
+    return {
+      ...refreshed,
+      status: chapterStatus(refreshed),
+    };
+  });
+};
 
 const getCacheKeyName = (fullPath: string, targetLang: string): string => {
   if (!fullPath) return '';
@@ -309,8 +369,8 @@ export default function App() {
           const data = await response.json();
           if (data?.models && Array.isArray(data.models)) {
             const models = data.models
-              .filter((m: any) => m.supportedGenerationMethods?.includes('generateContent'))
-              .map((m: any) => m.name);
+              .filter((m: unknown) => isRecord(m) && Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+              .map((m: unknown) => isRecord(m) ? m.name : undefined).filter(isNonEmptyString);
             setDiscoveredModels(models);
           }
         } 
@@ -322,7 +382,7 @@ export default function App() {
           const data = await response.json();
           if (data?.data && Array.isArray(data.data)) {
             const models = data.data
-              .map((m: any) => m.id)
+              .map((m: unknown) => isRecord(m) ? m.id : undefined).filter(isNonEmptyString)
               .filter((id: string) => id.startsWith('gpt-') || id.startsWith('o1') || id.startsWith('o3'));
             setDiscoveredModels(models);
           }
@@ -337,7 +397,7 @@ export default function App() {
           if (response.ok) {
             const data = await response.json();
             if (data?.data && Array.isArray(data.data)) {
-              setDiscoveredModels(data.data.map((m: any) => m.id));
+              setDiscoveredModels(data.data.map((m: unknown) => isRecord(m) ? m.id : undefined).filter(isNonEmptyString));
               return;
             }
           }
@@ -377,21 +437,19 @@ export default function App() {
               let extracted: string[] = [];
 
               if (data?.data && Array.isArray(data.data)) {
-                extracted = data.data.map((m: any) => m.id);
+                extracted = data.data.map((m: unknown) => isRecord(m) ? m.id : undefined).filter(isNonEmptyString);
               } else if (data?.models && Array.isArray(data.models)) {
-                extracted = data.models.map((m: any) => m.id || m.key || m.name);
+                extracted = data.models.map(readModelIdentifier).filter(isNonEmptyString);
               } else if (Array.isArray(data)) {
-                extracted = data.map((m: any) => m.id || m.name || m);
+                extracted = data.map(readModelIdentifier).filter(isNonEmptyString);
               }
 
               if (extracted.length > 0) {
                 setDiscoveredModels(extracted);
-                if (!extracted.includes(selectedModel)) {
-                  setSelectedModel(extracted[0]);
-                }
+                setSelectedModel(current => extracted.includes(current) ? current : extracted[0]);
                 successfullyFetched = true;
               }
-            } catch (e) {
+            } catch {
               // Loop through remaining network endpoint variations
             }
           }
@@ -461,7 +519,7 @@ export default function App() {
       );
 
       if (isValidCache(savedSession) && savedSession.epub_path === selectedPath && savedSession.target_language === targetLanguage) {
-        setChapters(savedSession.chapters);
+        setChapters(hydrateCachedChapters(savedSession.chapters, extracted));
         setEngine(savedSession.engine || 'google_free');
         setInternalStatusKey('statusLoaded');
         setShowCacheManager(false);
@@ -480,7 +538,7 @@ export default function App() {
       setInternalStatusKey('statusLoaded');
       setShowCacheManager(false);
       await forceSaveCacheToDisk(loadedChapters, selectedPath, targetLanguage, engine);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setCustomError(tr('errorTranslation', { error: String(err) }));
       setInternalStatusKey('statusWaiting');
     }
@@ -759,7 +817,7 @@ export default function App() {
 
       setInternalStatusKey('statusLoaded');
       alert(t['successExport'] || 'EPUB exported successfully!');
-    } catch (err: any) {
+    } catch (err: unknown) {
       setCustomError(tr('errorExport', { error: String(err) }));
     } finally {
       setIsSavingEpub(false);
@@ -795,7 +853,7 @@ export default function App() {
       // FIXED: Using English backend handler name 'load_progress_cache'[cite: 1, 2]
       const savedSession = await invoke<CachePayload | null>('load_progress_cache', { keyName: project.key });
       if (isValidCache(savedSession) && savedSession.epub_path === project.epubPath) {
-        setChapters(savedSession.chapters);
+        setChapters(hydrateCachedChapters(savedSession.chapters, extracted));
         setEngine(savedSession.engine || 'google_free');
         setTargetLanguage(savedSession.target_language || 'eo');
         setInternalStatusKey('statusLoaded');

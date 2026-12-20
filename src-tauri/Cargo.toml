@@ -6,7 +6,7 @@ authors = ["Shamslux"]
 license = "GPL-3.0-only"
 repository = "https://github.com/Shamslux/libro-tradukisto"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.88"
 
 [lib]
 name = "libro_tradukisto_lib"
@@ -28,7 +28,7 @@ tauri-plugin-fs = "2"
 tauri-plugin-log = "2"
 
 # Leitura do arquivo EPUB/ZIP
-zip = "0.6"
+zip = { version = "=9.0.5", default-features = false, features = ["deflate"] }
 
 # Leitura de container.xml e OPF
 roxmltree = "0.20"

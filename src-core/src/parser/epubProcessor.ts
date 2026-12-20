@@ -7,6 +7,10 @@ export interface TranslationSegment {
   original: string;
   /** The element path is diagnostic only; reconstruction uses the segment ID. */
   path: string;
+  /** Stable semantic passage identifier within the source document. */
+  passageId: string;
+  /** Original whitespace between independently addressable text nodes. */
+  separatorBefore: string;
 }
 
 /** A bounded request group containing complete, independently addressable text nodes. */
@@ -36,7 +40,7 @@ const TEXTUAL_ELEMENTS = new Set([
 
 const REVIEW_BOUNDARIES = new Set([
   'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'blockquote',
-  'dt', 'dd', 'figcaption', 'caption', 'th', 'td',
+  'dt', 'dd', 'figcaption', 'caption', 'th', 'td', 'title',
 ]);
 
 const EXCLUDED_ELEMENTS = new Set([
@@ -78,16 +82,42 @@ function collectTextNodes(source: string, chapterId: string): Array<{
   const $ = parseXml(source);
   const result: Array<{ segment: TranslationSegment; node: Text; reviewKey: string; startsHeading: boolean }> = [];
   const roots = $.root().contents().toArray() as AnyNode[];
+  let previousPassage = '';
+  let pendingWhitespace = '';
 
   const visit = (
     node: AnyNode, path: string, inContent: boolean, excluded: boolean,
     reviewKey: string, startsHeading: boolean,
   ): void => {
     if (isText(node)) {
-      if (inContent && !excluded && node.data.trim().length > 0) {
+      if (!inContent || excluded) {
+        pendingWhitespace = '';
+        return;
+      }
+
+      const passageId = reviewKey || path;
+
+      if (!node.data.trim()) {
+        if (previousPassage === passageId) {
+          pendingWhitespace += node.data;
+        }
+        return;
+      }
+
+      if (node.data.trim().length > 0) {
         const id = `${chapterId}::t${result.length}`;
+        const separatorBefore =
+          previousPassage === passageId ? pendingWhitespace : '';
+        pendingWhitespace = '';
+        previousPassage = passageId;
         result.push({
-          segment: { id, original: node.data, path },
+          segment: {
+            id,
+            original: node.data,
+            path,
+            passageId,
+            separatorBefore,
+          },
           node,
           reviewKey: reviewKey || path,
           startsHeading,
@@ -116,6 +146,31 @@ function collectTextNodes(source: string, chapterId: string): Array<{
 
   roots.forEach((root, index) => visit(root, `/root[${index}]`, false, false, '', false));
   return result;
+}
+
+/** Shared plain-text rendering for source and translated passages. */
+export function renderSegmentPreview(
+  segments: readonly TranslationSegment[],
+  translations?: Readonly<Record<string, string>>,
+): string {
+  let preview = '';
+  let previousPassage: string | undefined;
+
+  for (const segment of segments) {
+    if (previousPassage !== undefined) {
+      preview += previousPassage === segment.passageId
+        ? segment.separatorBefore
+        : '\n\n';
+    }
+
+    preview += translations
+      ? (translations[segment.id] ?? '')
+      : segment.original;
+
+    previousPassage = segment.passageId;
+  }
+
+  return preview;
 }
 
 export class EpubProcessor {
@@ -184,7 +239,7 @@ export class EpubProcessor {
 
     for (const unit of units) {
       // Inline text nodes belong to one semantic passage, not separate paragraphs.
-      const preview = unit.segments.map(segment => segment.original).join('');
+      const preview = renderSegmentPreview(unit.segments);
       const separator = current.length ? '\n\n' : '';
       const additionalLength = separator.length + preview.length;
       if (current.length && (unit.heading || currentLength + additionalLength > maxCharacters)) {

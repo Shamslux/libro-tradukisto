@@ -7,7 +7,7 @@
   "build": {
     "frontendDist": "../src-ui/dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "npm run ui:dev",
+    "beforeDevCommand": "npm run core:build && npm run ui:dev",
     "beforeBuildCommand": "npm run build"
   },
   "app": {

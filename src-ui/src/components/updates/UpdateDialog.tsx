@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isTauri } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
 import { check, type Update } from '@tauri-apps/plugin-updater';
@@ -64,13 +64,12 @@ export default function UpdateDialog({
     openRef.current = open;
   }, [open]);
 
-  const changePhase = (nextPhase: Phase) => {
+  const changePhase = useCallback((nextPhase: Phase) => {
     phaseRef.current = nextPhase;
     if (mountedRef.current) {
       setPhase(nextPhase);
     }
-  };
-
+  }, []);
   useEffect(() => {
     mountedRef.current = true;
 
@@ -86,7 +85,7 @@ export default function UpdateDialog({
     };
   }, []);
 
-  const checkUpdates = async (silent = false) => {
+  const checkUpdates = useCallback(async (silent = false) => {
     if (
       phaseRef.current === 'downloading' ||
       phaseRef.current === 'installing' ||
@@ -195,7 +194,7 @@ export default function UpdateDialog({
       manualCheckRequestedRef.current = false;
       busyRef.current = false;
     }
-  };
+  }, [changePhase]);
 
   // Automatic checks only in production Tauri builds:
   // first after 4 seconds, then every 6 hours.
@@ -216,7 +215,7 @@ export default function UpdateDialog({
       window.clearTimeout(startupTimer);
       window.clearInterval(intervalTimer);
     };
-  }, []);
+  }, [checkUpdates]);
 
   // Manual checks, including opening the dialog while
   // an automatic check is already in progress.
@@ -240,7 +239,7 @@ export default function UpdateDialog({
     ) {
       void checkUpdates(false);
     }
-  }, [open]);
+  }, [open, checkUpdates, changePhase]);
 
   const install = async () => {
     if (!updateRef.current || busyRef.current) {

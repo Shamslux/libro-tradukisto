@@ -26,7 +26,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use tokio::time::sleep;
 
-use zip::{write::FileOptions, CompressionMethod, ZipArchive, ZipWriter};
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
@@ -47,7 +47,6 @@ struct ManifestItem {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-
 struct ExtractedChapter {
     id: String,
 
@@ -58,7 +57,6 @@ struct ExtractedChapter {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-
 struct TranslatedChapterPayload {
     internal_path: String,
 
@@ -69,7 +67,6 @@ struct TranslatedChapterPayload {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-
 struct TranslationRequest {
     text: String,
 
@@ -86,7 +83,6 @@ struct TranslationRequest {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-
 struct CacheMetadata {
     key: String,
 
@@ -116,7 +112,6 @@ async fn select_epub(app: AppHandle) -> Result<String, String> {
 }
 
 /// Locates and initializes the local cache folder within the AppData workspace directory.
-
 fn cache_directory(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
         .path()
@@ -131,7 +126,6 @@ fn cache_directory(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Sanitizes the cache identifier string to block directory-traversal attempts.
-
 fn sanitize_cache_key(key: &str) -> Result<String, String> {
     let sanitized: String = key
         .chars()
@@ -152,7 +146,6 @@ fn sanitize_cache_key(key: &str) -> Result<String, String> {
 }
 
 /// Computes the exact file path for a specific cached document project.
-
 fn cache_file_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
     let safe_key = sanitize_cache_key(key)?;
 
@@ -196,12 +189,10 @@ fn cache_operation_lock() -> &'static Mutex<()> {
 }
 
 #[cfg(windows)]
-
 fn replace_existing_cache(temporary: &Path, destination: &Path) -> Result<(), String> {
     use std::{ffi::c_void, iter::once};
 
     #[link(name = "Kernel32")]
-
     extern "system" {
 
         fn ReplaceFileW(
@@ -328,7 +319,6 @@ async fn save_progress_cache(
 }
 
 /// Extracts raw bytes from a target document zipped inside the EPUB archive.
-
 fn read_zip_text(archive: &mut ZipArchive<File>, resource_path: &str) -> Result<String, String> {
     let decoded_path = percent_decode_str(resource_path)
         .decode_utf8_lossy()
@@ -358,7 +348,6 @@ fn read_zip_text(archive: &mut ZipArchive<File>, resource_path: &str) -> Result<
 }
 
 /// Normalizes internal folder structures safely while blocking parent directory jumps.
-
 fn normalize_epub_path(path: &Path) -> String {
     let mut normalized_components: Vec<String> = Vec::new();
 
@@ -380,7 +369,6 @@ fn normalize_epub_path(path: &Path) -> String {
 }
 
 /// Resolves a path containing relative references inside the OPF metadata workspace directory.
-
 fn resolve_epub_resource(opf_path: &str, href: &str) -> String {
     let opf_directory = Path::new(opf_path)
         .parent()
@@ -390,7 +378,6 @@ fn resolve_epub_resource(opf_path: &str, href: &str) -> String {
 }
 
 /// Searches the header layout structure of a chapter's HTML to locate a descriptive title.
-
 fn extract_document_title(html: &str, fallback: &str) -> String {
     let document = Html::parse_document(html);
 
@@ -547,13 +534,11 @@ async fn extract_epub_chapters(path: String) -> Result<Vec<ExtractedChapter>, St
 }
 
 /// Builds a client instance to execute HTTP requests with custom timeouts and user-agents.
-
 fn translation_http_client() -> Result<Client, String> {
     Client::builder()
         .timeout(Duration::from_secs(30))
         .user_agent(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
-
              AppleWebKit/537.36 Chrome/133 Safari/537.36",
         )
         .build()
@@ -561,7 +546,6 @@ fn translation_http_client() -> Result<Client, String> {
 }
 
 /// Parses arrays or standard dictionary structures returned by Google Translate's single API.
-
 fn parse_google_free_response(payload: &Value) -> Option<String> {
     if let Some(sentences) = payload.get("sentences").and_then(Value::as_array) {
         let translation = sentences
@@ -667,7 +651,6 @@ async fn translate_text_free(text: String, target_lang: String) -> Result<String
 }
 
 /// Maps a language ISO code to its readable localized native name descriptor.
-
 fn target_language_name(code: &str) -> &str {
     match code {
         "eo" => "Esperanto",
@@ -693,7 +676,6 @@ fn target_language_name(code: &str) -> &str {
 }
 
 /// Strips markdown block indicators and extracts raw code strings cleanly.
-
 fn clean_gemini_output(value: &str) -> String {
     let trimmed = value.trim();
 
@@ -715,7 +697,6 @@ fn clean_gemini_output(value: &str) -> String {
 }
 
 /// Extracts translated content from a Gemini API completion payload.
-
 fn extract_gemini_text(payload: &Value) -> Option<String> {
     let parts = payload
         .get("candidates")?
@@ -764,23 +745,16 @@ async fn translate_text_gemini(
 
     let prompt = format!(
         "You are a professional translator.\n\
-
          Translate the following content into {target_language}.\n\
-
          Completely preserve any HTML structure.\n\
-
          Do not translate tag names, attributes, classes, IDs, URLs, or file paths.\n\
-
          Do not append any explanations, side notes, or Markdown formatting.\n\
-
          Return only the translated content.\n\n\
-
          CONTENT:\n{text}"
     );
 
     let endpoint = format!(
         "https://generativelanguage.googleapis.com/v1beta/models/\
-
          {GEMINI_MODEL}:generateContent"
     );
 
@@ -874,7 +848,6 @@ async fn translate_text_gemini(
 }
 
 /// Security-hardened command handler to dispatch translations across local and cloud providers.
-
 /// Keeps API credentials purely in transient memory with automated request sanitization.
 
 #[tauri::command]
@@ -890,17 +863,11 @@ async fn translate_text_ai(req: TranslationRequest) -> Result<String, String> {
 
     let prompt = format!(
         "You are a professional translator.\n\
-
          Translate the following content into {target_language}.\n\
-
          Completely preserve any HTML structure.\n\
-
          Do not translate tag names, attributes, classes, IDs, URLs, or file paths.\n\
-
          Do not append any explanations, side notes, or Markdown formatting.\n\
-
          Return only the translated content.\n\n\
-
          CONTENT:\n{}",
         req.text
     );
@@ -1344,8 +1311,12 @@ fn preflight_epub(
         let entry = archive
             .by_index(index)
             .map_err(|error| format!("Could not inspect EPUB entry {index}: {error}"))?;
-        if !archive_names.insert(entry.name().to_string()) {
-            return Err(format!("Duplicate EPUB entry: {}", entry.name()));
+        let name = entry
+            .name()
+            .map_err(|error| format!("Invalid EPUB entry name: {error}"))?
+            .into_owned();
+        if !archive_names.insert(name.clone()) {
+            return Err(format!("Duplicate EPUB entry: {name}"));
         }
     }
 
@@ -1463,7 +1434,7 @@ async fn compile_epub(
         let output_file = File::create_new(&temporary)
             .map_err(|error| format!("Cannot create temporary EPUB: {error}"))?;
         let mut writer = ZipWriter::new(output_file);
-        let mimetype_options = FileOptions::default()
+        let mimetype_options = SimpleFileOptions::default()
             .compression_method(CompressionMethod::Stored)
             .unix_permissions(0o644);
         writer
@@ -1477,16 +1448,19 @@ async fn compile_epub(
             let mut entry = archive
                 .by_index(index)
                 .map_err(|error| format!("Cannot read source ZIP entry {index}: {error}"))?;
-            let name = entry.name().to_string();
+            let name = entry
+                .name()
+                .map_err(|error| format!("Invalid EPUB entry name: {error}"))?
+                .into_owned();
             if name == "mimetype" {
                 continue;
             }
-            let options = FileOptions::default()
+            let options = SimpleFileOptions::default()
                 .compression_method(match entry.compression() {
                     CompressionMethod::Stored => CompressionMethod::Stored,
                     _ => CompressionMethod::Deflated,
                 })
-                .last_modified_time(entry.last_modified())
+                .last_modified_time(entry.last_modified().unwrap_or_default())
                 .unix_permissions(entry.unix_mode().unwrap_or(0o644));
             if entry.is_dir() {
                 writer
@@ -1525,7 +1499,10 @@ async fn compile_epub(
         let first = check
             .by_index(0)
             .map_err(|error| format!("Cannot inspect output mimetype: {error}"))?;
-        if first.name() != "mimetype" || first.compression() != CompressionMethod::Stored {
+        let first_name = first
+            .name()
+            .map_err(|error| format!("Invalid first EPUB entry name: {error}"))?;
+        if first_name.as_ref() != "mimetype" || first.compression() != CompressionMethod::Stored {
             return Err("Output EPUB mimetype is not first and uncompressed".to_string());
         }
         drop(first);
@@ -1646,7 +1623,6 @@ async fn delete_cache(app: AppHandle, key_name: String) -> Result<(), String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
