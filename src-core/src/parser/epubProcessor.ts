@@ -1,6 +1,18 @@
 import * as cheerio from 'cheerio';
 import type { AnyNode, Element, Text } from 'domhandler';
 
+import {
+  classifyDomElement,
+} from './inlineAnnotations.js';
+
+import type {
+  InlineAnnotation,
+} from './inlineAnnotations.js';
+
+import {
+  resolveElementNamespace,
+} from './xmlNamespaces.js';
+
 /** A translatable text node, identified by its position in the original XML tree. */
 export interface TranslationSegment {
   id: string;
@@ -73,7 +85,11 @@ function parseXml(source: string) {
  * A deterministic traversal shared by extraction and reconstruction.
  * The IDs are stable for an unchanged source document, not across EPUB edits.
  */
-function collectTextNodes(source: string, chapterId: string): Array<{
+function collectTextNodes(
+  source: string,
+  chapterId: string,
+  annotations?: InlineAnnotation[],
+): Array<{
   segment: TranslationSegment;
   node: Text;
   reviewKey: string;
@@ -84,6 +100,17 @@ function collectTextNodes(source: string, chapterId: string): Array<{
   const roots = $.root().contents().toArray() as AnyNode[];
   let previousPassage = '';
   let pendingWhitespace = '';
+
+  const pendingAnnotations: Array<{
+    element: Element;
+    path: string;
+    passageId: string;
+    start: number;
+    end: number;
+    parentPath?: string;
+  }> = [];
+
+  const annotationStack: string[] = [];
 
   const visit = (
     node: AnyNode, path: string, inContent: boolean, excluded: boolean,
@@ -133,9 +160,38 @@ function collectTextNodes(source: string, chapterId: string): Array<{
       const nextReviewKey = REVIEW_BOUNDARIES.has(name) ? path : reviewKey;
       const nextHeading = REVIEW_BOUNDARIES.has(name)
         ? /^h[1-6]$/.test(name) : startsHeading;
+      const shouldAnnotate =
+        annotations !== undefined &&
+        !excluded &&
+        (inContent || name === 'a') &&
+        !REVIEW_BOUNDARIES.has(name);
+
+      const pending = shouldAnnotate
+        ? {
+            element: node,
+            path,
+            passageId: nextReviewKey,
+            start: result.length,
+            end: result.length,
+            parentPath: annotationStack[
+              annotationStack.length - 1
+            ],
+          }
+        : undefined;
+
+      if (pending) {
+        pendingAnnotations.push(pending);
+        annotationStack.push(path);
+      }
+
       childNodes(node).forEach((child, index) => {
         visit(child, `${path}/${name}[${index}]`, nextContent, nextExcluded, nextReviewKey, nextHeading);
       });
+
+      if (pending) {
+        pending.end = result.length;
+        annotationStack.pop();
+      }
       return;
     }
 
@@ -145,6 +201,59 @@ function collectTextNodes(source: string, chapterId: string): Array<{
   };
 
   roots.forEach((root, index) => visit(root, `/root[${index}]`, false, false, '', false));
+
+  if (annotations) {
+    const annotationId = (path: string) =>
+      `${chapterId}::a:${path}`;
+
+    for (const pending of pendingAnnotations) {
+      const descendants = result.slice(
+        pending.start,
+        pending.end,
+      ).map(entry => entry.segment);
+
+      const passageIds = new Set(
+        descendants.map(segment => segment.passageId),
+      );
+
+      // An annotation spanning multiple passages must not
+      // be assigned to an arbitrary linguistic passage.
+      const passageId = passageIds.size === 1
+        ? descendants[0].passageId
+        : passageIds.size === 0
+          ? pending.passageId
+          : '';
+
+      const previous = result[pending.start - 1]?.segment;
+      const next = result[pending.end]?.segment;
+
+      annotations.push({
+        id: annotationId(pending.path),
+        tagName: pending.element.name,
+        elementPath: pending.path,
+        passageId,
+        segmentIds: descendants.map(segment => segment.id),
+        classification: classifyDomElement(pending.element),
+        attributes: { ...pending.element.attribs },
+        sourceText: renderSegmentPreview(descendants),
+        namespaceUri: resolveElementNamespace(
+          pending.element,
+        ),
+        previousSegmentId:
+          passageId && previous?.passageId === passageId
+            ? previous.id
+            : undefined,
+        nextSegmentId:
+          passageId && next?.passageId === passageId
+            ? next.id
+            : undefined,
+        parentAnnotationId: pending.parentPath
+          ? annotationId(pending.parentPath)
+          : undefined,
+      });
+    }
+  }
+
   return result;
 }
 
@@ -174,6 +283,29 @@ export function renderSegmentPreview(
 }
 
 export class EpubProcessor {
+  /**
+   * Extracts structural annotations without changing the
+   * original XML or its existing text-node identifiers.
+   */
+  public extractInlineAnnotations(
+    htmlContent: string,
+    chapterId: string,
+  ): InlineAnnotation[] {
+    if (!chapterId.trim()) {
+      throw new Error('chapterId must not be empty.');
+    }
+
+    const annotations: InlineAnnotation[] = [];
+
+    collectTextNodes(
+      htmlContent,
+      chapterId,
+      annotations,
+    );
+
+    return annotations;
+  }
+
   /**
    * Flattening is intentionally disabled in the fidelity-preserving pipeline.
    * Removing spans or other wrappers can destroy anchors, styles, and semantics.

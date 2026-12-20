@@ -28,3 +28,17 @@ export type {
   TranslationTransportLimits,
   TranslationTransport,
 } from './translation/translationTransport.js';
+
+export {
+  classifyDomElement,
+} from './parser/inlineAnnotations.js';
+
+export type {
+  InlineAnnotation,
+} from './parser/inlineAnnotations.js';
+
+export type {
+  InlineRole,
+  InlineClassification,
+  ClassificationEvidence,
+} from './parser/inlineClassification.js';
