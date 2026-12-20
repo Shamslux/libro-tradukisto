@@ -6,7 +6,7 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs tests/translationTransport.test.mjs tests/inlineClassification.test.mjs tests/xmlNamespaces.test.mjs tests/inlineAnnotations.test.mjs tests/annotationExtraction.test.mjs tests/annotationEdgeCases.test.mjs"
+    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs tests/translationTransport.test.mjs tests/inlineClassification.test.mjs tests/xmlNamespaces.test.mjs tests/inlineAnnotations.test.mjs tests/annotationExtraction.test.mjs tests/annotationEdgeCases.test.mjs tests/textCoordinates.test.mjs tests/annotationProjection.test.mjs tests/alignmentContract.test.mjs tests/deterministicAlignment.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
