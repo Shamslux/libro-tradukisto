@@ -42,3 +42,17 @@ export type {
   InlineClassification,
   ClassificationEvidence,
 } from './parser/inlineClassification.js';
+
+export {
+  attemptReconstruction,
+} from './reconstruction/safeReconstruction.js';
+
+export type {
+  ReconstructionRequest,
+} from './reconstruction/reconstructionContract.js';
+
+export type {
+  ReconstructionResult,
+  ReconstructionIssue,
+  ReconstructionIssueCode,
+} from './reconstruction/safeReconstruction.js';

@@ -6,13 +6,14 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs tests/translationTransport.test.mjs tests/inlineClassification.test.mjs tests/xmlNamespaces.test.mjs tests/inlineAnnotations.test.mjs tests/annotationExtraction.test.mjs tests/annotationEdgeCases.test.mjs tests/textCoordinates.test.mjs tests/annotationProjection.test.mjs tests/alignmentContract.test.mjs tests/deterministicAlignment.test.mjs tests/structuralValidation.test.mjs tests/reconstructionContract.test.mjs tests/sourceIntegrity.test.mjs tests/annotationIntegrity.test.mjs tests/reconstructionPlanner.test.mjs tests/sourceDomCoverage.test.mjs tests/xmlText.test.mjs"
+    "test": "npm run build && node --test tests/epubProcessor.test.mjs tests/translationUnits.test.mjs tests/translationTransport.test.mjs tests/inlineClassification.test.mjs tests/xmlNamespaces.test.mjs tests/inlineAnnotations.test.mjs tests/annotationExtraction.test.mjs tests/annotationEdgeCases.test.mjs tests/textCoordinates.test.mjs tests/annotationProjection.test.mjs tests/alignmentContract.test.mjs tests/deterministicAlignment.test.mjs tests/structuralValidation.test.mjs tests/reconstructionContract.test.mjs tests/sourceIntegrity.test.mjs tests/annotationIntegrity.test.mjs tests/reconstructionPlanner.test.mjs tests/sourceDomCoverage.test.mjs tests/xmlText.test.mjs tests/passageContent.test.mjs tests/chapterReconstruction.test.mjs tests/reconstructionValidation.test.mjs tests/strictXmlValidation.test.mjs tests/safeReconstruction.test.mjs tests/reconstructionPublicApi.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
     "axios": "^1.6.7",
     "cheerio": "^1.0.0-rc.12",
-    "domhandler": "^5.0.3"
+    "domhandler": "^5.0.3",
+    "saxes": "6.0.0"
   },
   "type": "module"
 }
