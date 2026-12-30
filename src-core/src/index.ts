@@ -56,3 +56,39 @@ export type {
   ReconstructionIssue,
   ReconstructionIssueCode,
 } from './reconstruction/safeReconstruction.js';
+
+// Contextual translation orchestration.
+export {
+  processContextualPassage,
+} from './translation/contextualPipeline.js';
+
+export {
+  processContextualChapter,
+} from './translation/contextualChapter.js';
+
+export type {
+  ContextualPassageRequest,
+  ContextualDependencies,
+  ContextualPassageResult,
+  ContextualFailureStage,
+} from './translation/contextualContract.js';
+
+export type {
+  ContextualChapterRequest,
+  ContextualChapterResult,
+  ContextualChapterFailureStage,
+  ContextualPassageReport,
+} from './translation/contextualChapter.js';
+
+// Interchangeable alignment strategies.
+export {
+  deterministicAlignment,
+} from './alignment/deterministicAlignment.js';
+
+export type {
+  AlignmentStrategy,
+  AlignmentRequest,
+  AlignmentResult,
+  AlignmentDecision,
+  AlignmentCandidate,
+} from './alignment/alignmentContract.js';

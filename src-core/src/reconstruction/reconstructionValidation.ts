@@ -70,7 +70,7 @@ function localName(name: string): string {
  * Source indices are UTF-16 offsets. Translation
  * coordinates are Unicode code-point offsets.
  */
-function locatePassage(
+export function locatePassage(
   document: string,
   passageId: string,
 ): LocatedPassage {
